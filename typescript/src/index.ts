@@ -6,7 +6,7 @@ import { SimpleForecast, LocationInfo, Warning, parseLang } from "./render";
 import { fetchForecast, fetchWarnings, toLocationInfo } from "./bmkg";
 import { searchWilayah, nearestWilayah, locateWilayah, resolveAdm4FromRequest } from "./wilayah";
 import { resolveLocationCached } from "./cache";
-import { serveWeatherView, cacheKey, setResCache, CACHE_TTL_MS } from "./cache";
+import { serveWeatherView, serveCachedApiJson, cacheKey, setResCache, CACHE_TTL_MS } from "./cache";
 import { generateAIReport } from "./ai";
 import { formatCustom } from "./format";
 import { getOpenApiSpec } from "./openapi";
@@ -35,24 +35,32 @@ export default {
     if (url.pathname === "/api/forecast") {
       const adm4 = url.searchParams.get("adm4");
       if (!adm4) return json({ error: "adm4 parameter required (e.g., 31.71.03.1001)" }, 400, corsHeaders);
-      try {
-        const data = await fetchForecast(adm4);
-        return json(data, 200, corsHeaders);
-      } catch (e) {
-        return json({ error: "Failed to fetch forecast", detail: String(e) }, 502, corsHeaders);
-      }
+      return serveCachedApiJson(adm4, "forecast", corsHeaders, ctx);
     }
 
     // GET /api/warnings
     if (url.pathname === "/api/warnings") {
       const adm4 = url.searchParams.get("adm4");
       if (!adm4) return json({ error: "adm4 parameter required" }, 400, corsHeaders);
-      try {
-        const warnings = await fetchWarnings(adm4);
-        return json({ adm4, warnings }, 200, corsHeaders);
-      } catch (e) {
-        return json({ error: "Failed to fetch warnings", detail: String(e) }, 502, corsHeaders);
-      }
+      return serveCachedApiJson(adm4, "warnings", corsHeaders, ctx);
+    }
+
+    // GET /api/batch?adm4=a,b,c — one invocation for several villages
+    // (the carousel plugin's prefetch): forecast + warnings per adm4,
+    // served from the same SWR cache. Capped at 10 codes.
+    if (url.pathname === "/api/batch") {
+      const adm4s = (url.searchParams.get("adm4") || "")
+        .split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10);
+      if (adm4s.length === 0) return json({ error: "adm4 parameter required (comma-separated adm4 codes)" }, 400, corsHeaders);
+      const results = await Promise.all(adm4s.map(async (adm4) => {
+        const res = await serveCachedApiJson(adm4, "forecast", corsHeaders, ctx);
+        if (!res.ok) return { adm4, error: `upstream ${res.status}` };
+        const data = await res.json();
+        const wres = await serveCachedApiJson(adm4, "warnings", corsHeaders, ctx);
+        const warnings = wres.ok ? ((await wres.json()).warnings ?? []) : [];
+        return { adm4, ...data, warnings };
+      }));
+      return json({ results }, 200, corsHeaders);
     }
 
     // GET /api/resolve
@@ -173,7 +181,7 @@ export default {
     ];
     const { renderTerminal, renderHTML } = await import("./render");
     const results = await Promise.allSettled(
-      TOP_CITIES.flatMap(adm4 => [terminalView(adm4), htmlView(adm4)])
+      TOP_CITIES.flatMap(adm4 => [terminalView(adm4), htmlView(adm4), apiView(adm4)])
     );
     const ok = results.filter(r => r.status === "fulfilled").length;
     console.log(`[cron] pre-warmed ${ok}/${results.length} cache entries`);
@@ -189,6 +197,10 @@ export default {
       const location = toLocationInfo(data);
       const body = renderHTML(location, data.forecast, []);
       setResCache(cacheKey(adm4, "html"), { expires: Date.now() + CACHE_TTL_MS, body, headers: {} });
+    }
+    // The plugin API cache: SWR keeps it fresh once warm.
+    async function apiView(adm4: string): Promise<void> {
+      await serveCachedApiJson(adm4, "forecast", {}, undefined);
     }
   },
 } satisfies ExportedHandler<Env>;

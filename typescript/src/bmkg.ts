@@ -44,24 +44,65 @@ export async function fetchForecast(adm4: string): Promise<{
 }
 
 // ===== BMKG Weather Warnings (CAP XML) =====
+// BMKG CAP API documentation: https://data.bmkg.go.id/peringatan-dini-cuaca/
+// RSS Feed: https://www.bmkg.go.id/alerts/nowcast/id (or /en)
+// Detail CAP: https://www.bmkg.go.id/alerts/nowcast/id/{kode_detail_cap}_alert.xml
+// Rate limit: 60 requests per minute per IP
 export async function fetchWarnings(adm4: string): Promise<Array<{
   id: string; event: string; severity: string; urgency: string;
   certainty: string; effective: string; expires: string;
   description: string; instruction: string; areaDesc: string;
   polygon?: string; geocode?: Record<string, string>;
 }>> {
-  const res = await fetch(`https://api.bmkg.go.id/publik/peringatan-dini-cuaca?adm4=${adm4}`, {
-    headers: { "User-Agent": "cuaca-worker/1.0" },
-    cf: { cacheTtl: 900, cacheEverything: true }, // 15 min cache
-  });
+  try {
+    // Step 1: Fetch RSS feed for active warnings
+    const rssRes = await fetch("https://www.bmkg.go.id/alerts/nowcast/id", {
+      headers: { "User-Agent": "cuaca-worker/1.0" },
+      cf: { cacheTtl: 900, cacheEverything: true },
+    });
 
-  if (!res.ok) return [];
+    if (!rssRes.ok) return [];
+    const rssXml = await rssRes.text();
 
-  const xml = await res.text();
-  return parseCAPWarnings(xml);
+    // Step 2: Parse RSS item links to get alert detail URLs
+    const itemLinks = [...rssXml.matchAll(/<item>[\s\S]*?<\/item>/g)].flatMap(([itemXml]) => {
+      const linkMatch = itemXml.match(/<link>([^<]+)<\/link>/);
+      return linkMatch ? [linkMatch[1]] : [];
+    });
+
+    if (itemLinks.length === 0) return [];
+
+    // Step 3: Fetch each alert detail XML
+    const warnings: Array<{
+      id: string; event: string; severity: string; urgency: string;
+      certainty: string; effective: string; expires: string;
+      description: string; instruction: string; areaDesc: string;
+      polygon?: string; geocode?: Record<string, string>;
+    }> = [];
+
+    for (const link of itemLinks) {
+      try {
+        const alertRes = await fetch(link, {
+          headers: { "User-Agent": "cuaca-worker/1.0" },
+          cf: { cacheTtl: 900, cacheEverything: true },
+        });
+        if (!alertRes.ok) continue;
+
+        const alertXml = await alertRes.text();
+        const alertWarnings = parseCAPWarnings(alertXml, adm4);
+        warnings.push(...alertWarnings);
+      } catch {
+        continue;
+      }
+    }
+
+    return warnings;
+  } catch {
+    return [];
+  }
 }
 
-export function parseCAPWarnings(xml: string): Array<any> {
+export function parseCAPWarnings(xml: string, adm4?: string): Array<any> {
   const warnings: any[] = [];
   
   // Simple XML parsing for CAP format
@@ -69,12 +110,12 @@ export function parseCAPWarnings(xml: string): Array<any> {
   
   for (const alertXml of alertMatches) {
     const getTag = (tag: string) => {
-      const match = alertXml.match(new RegExp(`<${tag}>([\\s\\S]*?)<\/${tag}>`));
+      const match = alertXml.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\/${tag}>`));
       return match ? match[1].trim() : "";
     };
     
     const getTags = (tag: string) => {
-      const matches = [...alertXml.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)<\/${tag}>`, "g"))];
+      const matches = [...alertXml.matchAll(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\/${tag}>`, "g"))];
       return matches.map(m => m[1].trim());
     };
     
@@ -95,7 +136,10 @@ export function parseCAPWarnings(xml: string): Array<any> {
         
         // Check if this area matches our adm4
         const adm4Match = geocode["ADM4"] || geocode["ADM3"] || geocode["ADM2"] || geocode["ADM1"];
-        // For simplicity, include all areas (client can filter)
+
+        if (adm4 && adm4Match && adm4Match.toUpperCase() !== adm4.toUpperCase()) {
+          continue;
+        }
         
         warnings.push({
           id: getTag("identifier"),

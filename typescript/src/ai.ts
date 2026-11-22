@@ -11,6 +11,7 @@ export async function generateAIReport(
   style: string
 ): Promise<string> {
   const current = data.forecast[0];
+  if (!current) return "No forecast data available.";
   const locationName = `${data.location.desa}, ${data.location.kecamatan}, ${data.location.kotkab}`;
   
   // Build forecast summary for next 24h

@@ -6,6 +6,7 @@ import { weatherEmoji, asciiIconSingle } from "./render";
 
 // ===== Custom Format (Waybar-style) =====
 export function formatCustom(template: string, current: SimpleForecast, location: LocationInfo): string {
+  if (!current) return "No forecast data available.";
   const hour = new Date(current.time).getHours();
   const icon = weatherEmoji(current.weather, hour);
   const asciiIcon = asciiIconSingle(current.weather, hour);

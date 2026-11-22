@@ -140,6 +140,7 @@ export async function serveWeatherView(
   let body: string;
   if (view === "short") {
     const current = data.forecast[0];
+    if (!current) return finalizeResponse("No forecast data available.", baseHeaders, "BYPASS", `upstream;dur=${Date.now() - tUp}, cache;desc=BYPASS`, adm4, source, view);
     const icon = weatherEmoji(current.weather, new Date(current.time).getHours());
     body = `${location.desa}: ${icon} ${formatTemp(current.temp)}`;
   } else if (view === "prometheus") {
@@ -187,4 +188,104 @@ export async function nearestAdm4Cached(lat: number, lon: number, env?: Env): Pr
   return undefined;
 }
 
-// ===== BMKG Forecast =====
+// ===== JSON API cache (plugin endpoints) =====
+// Fresh 5 min; stale served up to 6h with background revalidation. The
+// point: BMKG's upstream flaps around its analysis refreshes — an empty
+// forecast arrives and would be passed straight through to clients (and
+// cached by the cf cacheTtl!) — so API entries are only stored when the
+// forecast actually has slots, and a fresh-miss serves stale instantly
+// while the refresh runs in the background. Last-good always wins.
+const API_FRESH_MS = 5 * 60 * 1000;
+const API_STALE_MS = 6 * 60 * 60 * 1000;
+
+interface ApiCacheEntry {
+  freshUntil: number;
+  staleUntil: number;
+  body: string; // the exact JSON response body
+}
+const apiCache = new Map<string, ApiCacheEntry>();
+
+function apiCacheKey(adm4: string, kind: string): string {
+  return `api:${kind}:${encodeURIComponent(adm4)}`;
+}
+
+async function getApiCache(key: string): Promise<ApiCacheEntry | undefined> {
+  const mem = apiCache.get(key);
+  if (mem) return mem;
+  const hit = await caches.default.match(new Request(`https://cuaca.internal/cache/v1/${key}`));
+  if (!hit) return undefined;
+  const entry: ApiCacheEntry = await hit.json();
+  apiCache.set(key, entry);
+  return entry;
+}
+
+async function putApiCache(key: string, entry: ApiCacheEntry, ctx?: ExecutionContext): Promise<void> {
+  apiCache.set(key, entry);
+  ctx?.waitUntil?.(
+    caches.default.put(new Request(`https://cuaca.internal/cache/v1/${key}`), new Response(JSON.stringify(entry)))
+  );
+}
+
+function apiResponse(entry: ApiCacheEntry, corsHeaders: Record<string, string>, cacheStatus: string): Response {
+  return new Response(entry.body, {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8", "X-Cuaca-Cache": cacheStatus, ...corsHeaders },
+  });
+}
+
+// Shared body of the forecast/warnings serving: fresh hit → serve; stale
+// hit → serve last-good + background refresh; miss → fetch now (empty
+// upstream payloads throw and keep last-good).
+async function serveApiJson(
+  adm4: string,
+  kind: "forecast" | "warnings",
+  corsHeaders: Record<string, string>,
+  ctx?: ExecutionContext
+): Promise<Response> {
+  const key = apiCacheKey(adm4, kind);
+  const now = Date.now();
+  const entry = await getApiCache(key);
+  if (entry && entry.freshUntil > now) return apiResponse(entry, corsHeaders, "MEMHIT");
+  if (entry && entry.staleUntil > now) {
+    ctx?.waitUntil?.(refreshApiJson(adm4, kind, corsHeaders, ctx));
+    return apiResponse(entry, corsHeaders, "STALE");
+  }
+  return refreshApiJson(adm4, kind, corsHeaders, ctx);
+}
+
+async function refreshApiJson(
+  adm4: string,
+  kind: "forecast" | "warnings",
+  corsHeaders: Record<string, string>,
+  ctx?: ExecutionContext
+): Promise<Response> {
+  const key = apiCacheKey(adm4, kind);
+  try {
+    let body: string;
+    if (kind === "forecast") {
+      const data = await fetchForecast(adm4);
+      if (!data.forecast.length) throw new Error("empty forecast (upstream refresh window)");
+      body = JSON.stringify(data);
+    } else {
+      const w = await fetchWarnings(adm4);
+      body = JSON.stringify({ adm4, warnings: w });
+    }
+    const entry: ApiCacheEntry = {
+      freshUntil: Date.now() + API_FRESH_MS,
+      staleUntil: Date.now() + API_STALE_MS,
+      body,
+    };
+    await putApiCache(key, entry, ctx);
+    return apiResponse(entry, corsHeaders, "MISS");
+  } catch (e) {
+    // BMKG refresh window or upstream error: keep last-good if we have it.
+    const entry = await getApiCache(key);
+    if (entry) return apiResponse(entry, corsHeaders, "STALE");
+    return new Response(JSON.stringify({ error: `Failed to fetch ${kind}`, detail: String(e) }), {
+      status: 502,
+      headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders },
+    });
+  }
+}
+
+export { serveApiJson as serveCachedApiJson };
