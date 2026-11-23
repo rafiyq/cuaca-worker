@@ -304,6 +304,14 @@ export function renderTerminal(
   lines.push(`${ANSI.bold}${LABELS[lang].report}: ${location.desa}, ${location.kecamatan}${ANSI.reset}`);
   lines.push("");
   
+  if (forecast.length === 0) {
+    lines.push("No forecast data available.");
+    lines.push(`${LABELS[lang].location}: ${location.desa}, ${location.kecamatan}, ${location.kotkab}, ${location.provinsi} [${location.lat},${location.lon}]`);
+    lines.push("");
+    lines.push(`${ANSI.dim}Data: BMKG | Location: wilayah.workers.dev${ANSI.reset}`);
+    return lines.join("\n");
+  }
+  
   // Current conditions (first forecast item) — real 5-line icon
   const current = forecast[0];
   const currentHour = new Date(current.time).getHours();
@@ -501,6 +509,38 @@ export function renderHTML(
   forecast: SimpleForecast[], 
   warnings: Warning[] = []
 ): string {
+  if (forecast.length === 0) {
+    return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>cuaca - No Data</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: ui-monospace, monospace; background: #181825; color: #cdd6f4;
+      min-height: 100vh; padding: 40px 20px; font-size: 16px; line-height: 1.6; }
+    .container { max-width: 600px; margin: 0 auto; text-align: center; }
+    .icon { font-size: 64px; margin-bottom: 16px; }
+    .error { color: #f38ba8; font-weight: 600; margin-bottom: 16px; }
+    .detail { color: #6c7086; font-size: 14px; margin-bottom: 8px; }
+    .meta { font-size: 12px; color: #585b70; margin-top: 32px; border-top: 1px solid #313244;
+      padding-top: 16px; }
+    a { color: #89b4fa; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="icon">⚠</div>
+    <div class="error">No forecast data available.</div>
+    <div class="detail">Location: ${location.desa}, ${location.kecamatan}, ${location.kotkab}, ${location.provinsi}</div>
+    <div class="detail">${location.lat.toFixed(4)}, ${location.lon.toFixed(4)}</div>
+    <div class="meta">Data: <a href="https://bmkg.go.id" target="_blank" rel="noopener">BMKG</a> • Geo: <a href="https://api.wilayah.workers.dev" target="_blank" rel="noopener">wilayah.workers.dev</a></div>
+  </div>
+</body></html>`;
+  }
+  
   const days = groupByDay(forecast);
   const current = forecast[0];
   const currentHour = new Date(current.time).getHours();
@@ -1228,6 +1268,9 @@ function getTempClass(temp: number): string {
 // Prometheus exposition format (text/plain; version=0.0.4)
 // Exposes current conditions as gauges, labeled with location + adm4.
 export function renderPrometheus(location: LocationInfo, forecast: SimpleForecast[]): string {
+  if (forecast.length === 0) {
+    return `# HELP cuaca_weather_code BMKG weather code for current conditions\n# TYPE cuaca_weather_code gauge\ncuaca_weather_code{location="${location.desa}",adm4="${location.adm4 ?? ""}"} -1\n# HELP cuaca_temperature_celsius Current temperature (C)\n# TYPE cuaca_temperature_celsius gauge\ncuaca_temperature_celsius{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_humidity_percent Current relative humidity (%)\n# TYPE cuaca_humidity_percent gauge\ncuaca_humidity_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_wind_speed_kmh Current wind speed (km/h)\n# TYPE cuaca_wind_speed_kmh gauge\ncuaca_wind_speed_kmh{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_cloud_cover_percent Current cloud cover (%)\n# TYPE cuaca_cloud_cover_percent gauge\ncuaca_cloud_cover_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_rain_probability_percent Current rain probability (%)\n# TYPE cuaca_rain_probability_percent gauge\ncuaca_rain_probability_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n`;
+  }
   const c = forecast[0];
   const labels = `location="${location.desa}",adm4="${location.adm4 ?? ""}"`;
   const metrics: Array<[string, string, string]> = [

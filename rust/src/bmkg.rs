@@ -170,20 +170,26 @@ pub async fn fetch_warnings(adm4: &str) -> Result<Vec<BmkgWarning>> {
     }
     
     let xml = resp.text().await?;
-    Ok(parse_cap_warnings(&xml))
+    Ok(parse_cap_warnings(&xml, adm4))
 }
 
-fn parse_cap_warnings(xml: &str) -> Vec<BmkgWarning> {
+fn parse_cap_warnings(xml: &str, adm4: &str) -> Vec<BmkgWarning> {
     let mut warnings = vec![];
     
     let alert_regex = regex::Regex::new(r"(?s)<alert>(.*?)</alert>").unwrap();
-    let tag_regex = regex::Regex::new(r"<(\w+)>(.*?)</\1>").unwrap();
+    let tag_regex = regex::Regex::new(r"<(\w+)[^>]*>(.*?)</\1>").unwrap();
     let info_regex = regex::Regex::new(r"(?s)<info>(.*?)</info>").unwrap();
     let area_regex = regex::Regex::new(r"(?s)<area>(.*?)</area>").unwrap();
-    let geocode_regex = regex::Regex::new(r"<geocode><valueName>(.*?)</valueName><value>(.*?)</value></geocode>").unwrap();
+    let geocode_regex = regex::Regex::new(r"<geocode><valueName>([^<]+)<\/valueName><value>([^<]+)<\/value></geocode>").unwrap();
     
     for alert_match in alert_regex.captures_iter(xml) {
         let alert_xml = &alert_match[1];
+        
+        // Extract alert-level tags (these are the same for all areas in this alert)
+        let id = tag_regex.captures(alert_xml)
+            .and_then(|c| c.get(2))
+            .map(|m| m.as_str().trim().to_string())
+            .unwrap_or_default();
         
         let get_tag = |_tag: &str| -> String {
             tag_regex.captures(alert_xml)
@@ -212,8 +218,26 @@ fn parse_cap_warnings(xml: &str) -> Vec<BmkgWarning> {
                     geocode.insert(cap[1].to_string(), cap[2].to_string());
                 }
                 
+                // Skip warnings not relevant to the requested adm4
+                let adm4_match = geocode.get("ADM4")
+                    .or_else(|| geocode.get("ADM3"))
+                    .or_else(|| geocode.get("ADM2"))
+                    .or_else(|| geocode.get("ADM1"));
+                
+                let adm4_match = adm4_match.and_then(|v| {
+                    if v.eq_ignore_ascii_case(adm4) {
+                        Some(v.clone())
+                    } else {
+                        None
+                    }
+                });
+                
+                if adm4_match.is_none() {
+                    continue;
+                }
+                
                 warnings.push(BmkgWarning {
-                    id: "".to_string(),
+                    id: id.clone(),
                     event: get_tag("event"),
                     severity: get_tag("severity"),
                     urgency: get_tag("urgency"),

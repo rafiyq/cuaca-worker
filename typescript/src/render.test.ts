@@ -116,3 +116,29 @@ describe("renderPrometheus", () => {
     expect(out.endsWith("\n")).toBe(true);
   });
 });
+
+describe("renderTerminal empty forecast", () => {
+  it("renders empty forecast gracefully without crash", () => {
+    const out = renderTerminal(loc, []);
+    expect(out).toContain("No forecast data available.");
+    expect(out).toContain("Kemayoran");
+    expect(out).toContain("BMKG");
+  });
+});
+
+describe("renderHTML empty forecast", () => {
+  it("renders empty forecast page without crash", () => {
+    const out = renderHTML(loc, []);
+    expect(out).toContain("No forecast data available.");
+    expect(out).toContain("Kemayoran");
+  });
+});
+
+describe("renderPrometheus empty forecast", () => {
+  it("renders empty forecast metrics without crash", () => {
+    const out = renderPrometheus(loc, []);
+    expect(out).toContain("cuaca_weather_code");
+    expect(out).toContain("cuaca_temperature_celsius");
+    expect(out).toContain("# TYPE cuaca_temperature_celsius gauge");
+  });
+});
