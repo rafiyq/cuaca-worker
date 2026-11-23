@@ -13,6 +13,7 @@ const STUB_WORKER = `export default {
 
 export default defineWorkersConfig({
   test: {
+    testTimeout: 30000, // integration tests hit live BMKG APIs which can be slow
     poolOptions: {
       workers: {
         wrangler: { configPath: "./wrangler.jsonc" },
