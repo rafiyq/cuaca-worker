@@ -4,14 +4,14 @@ import type { SimpleForecast, LocationInfo } from "./render";
 import { weatherEmoji, asciiIconSingle } from "./render";
 
 // ===== Custom Format (Waybar-style) =====
-export function formatCustom(template: string, current: SimpleForecast, location: LocationInfo): string {
+export function formatCustom(template: string, current: SimpleForecast, location: LocationInfo, cacheStatus: string = "MISS"): string {
   if (!current) return "No forecast data available.";
   const hour = new Date(current.time).getHours();
   const icon = weatherEmoji(current.weather, hour);
   const asciiIcon = asciiIconSingle(current.weather, hour);
   const windArrow = getWindArrow(current.windDir);
   
-  return template
+  const result = template
     .replace(/\{ICON\}/g, icon)
     .replace(/\{ICON_ASCII\}/g, asciiIcon)
     .replace(/\{t\}/g, String(current.temp))
@@ -35,6 +35,9 @@ export function formatCustom(template: string, current: SimpleForecast, location
     .replace(/\{kecamatan\}/g, location.kecamatan)
     .replace(/\{kotkab\}/g, location.kotkab)
     .replace(/\{provinsi\}/g, location.provinsi);
+  
+  const label = cacheStatus === "MISS" ? "fresh" : "cached";
+  return `[cuaca: ${label}] ${result}`;
 }
 
 // ===== Helpers =====

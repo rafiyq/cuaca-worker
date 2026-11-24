@@ -295,13 +295,15 @@ export function renderTerminal(
   location: LocationInfo, 
   forecast: SimpleForecast[], 
   warnings: Warning[] = [],
-  lang: Lang = "id"
+  lang: Lang = "id",
+  cacheStatus: string = "MISS"
 ): string {
   const lines: string[] = [];
   const days = groupByDay(forecast);
   
   // Header
   lines.push(`${ANSI.bold}${LABELS[lang].report}: ${location.desa}, ${location.kecamatan}${ANSI.reset}`);
+  lines.push(`${ANSI.dim}Data: ${cacheStatus === "MISS" ? "fresh from BMKG" : cacheStatus === "STALE" ? "stale (background refresh)" : "cached"}${ANSI.reset}`);
   lines.push("");
   
   if (forecast.length === 0) {
@@ -507,7 +509,8 @@ function asciiIconHtml(weatherCode: number, hour: number): string {
 export function renderHTML(
   location: LocationInfo, 
   forecast: SimpleForecast[], 
-  warnings: Warning[] = []
+  warnings: Warning[] = [],
+  cacheStatus: string = "MISS"
 ): string {
   if (forecast.length === 0) {
     return `<!DOCTYPE html>
@@ -821,6 +824,22 @@ export function renderHTML(
       color: var(--fg-muted);
     }
     
+    /* Cache status badge */
+    .cache-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .cache-badge.miss { background: var(--hot); color: white; }
+    .cache-badge.stale { background: var(--warm); color: #1e1e2e; }
+    .cache-badge.hit { background: var(--green); color: white; }
+    
     /* Current Temp Card */
     .current-temp {
       display: inline-flex;
@@ -1099,6 +1118,9 @@ export function renderHTML(
       </div>
       
       <div class="current-condition">${currentLabel} • Updated ${new Date(current.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+      <span class="cache-badge ${cacheStatus === "MISS" ? "miss" : cacheStatus === "STALE" ? "stale" : "hit"}">
+        ${cacheStatus === "MISS" ? "fresh from BMKG" : cacheStatus === "STALE" ? "stale (bg refresh)" : "cached"}
+      </span>
       
       <div class="current-temp">
         <div class="temp-main">
@@ -1267,12 +1289,13 @@ function getTempClass(temp: number): string {
 
 // Prometheus exposition format (text/plain; version=0.0.4)
 // Exposes current conditions as gauges, labeled with location + adm4.
-export function renderPrometheus(location: LocationInfo, forecast: SimpleForecast[]): string {
+export function renderPrometheus(location: LocationInfo, forecast: SimpleForecast[], cacheStatus: string = "MISS"): string {
   if (forecast.length === 0) {
-    return `# HELP cuaca_weather_code BMKG weather code for current conditions\n# TYPE cuaca_weather_code gauge\ncuaca_weather_code{location="${location.desa}",adm4="${location.adm4 ?? ""}"} -1\n# HELP cuaca_temperature_celsius Current temperature (C)\n# TYPE cuaca_temperature_celsius gauge\ncuaca_temperature_celsius{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_humidity_percent Current relative humidity (%)\n# TYPE cuaca_humidity_percent gauge\ncuaca_humidity_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_wind_speed_kmh Current wind speed (km/h)\n# TYPE cuaca_wind_speed_kmh gauge\ncuaca_wind_speed_kmh{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_cloud_cover_percent Current cloud cover (%)\n# TYPE cuaca_cloud_cover_percent gauge\ncuaca_cloud_cover_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_rain_probability_percent Current rain probability (%)\n# TYPE cuaca_rain_probability_percent gauge\ncuaca_rain_probability_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n`;
+    return `# HELP cuaca_weather_code BMKG weather code for current conditions\n# TYPE cuaca_weather_code gauge\ncuaca_weather_code{location="${location.desa}",adm4="${location.adm4 ?? ""}"} -1\n# HELP cuaca_temperature_celsius Current temperature (C)\n# TYPE cuaca_temperature_celsius gauge\ncuaca_temperature_celsius{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_humidity_percent Current relative humidity (%)\n# TYPE cuaca_humidity_percent gauge\ncuaca_humidity_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_wind_speed_kmh Current wind speed (km/h)\n# TYPE cuaca_wind_speed_kmh gauge\ncuaca_wind_speed_kmh{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_cloud_cover_percent Current cloud cover (%)\n# TYPE cuaca_cloud_cover_percent gauge\ncuaca_cloud_cover_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_rain_probability_percent Current rain probability (%)\n# TYPE cuaca_rain_probability_percent gauge\ncuaca_rain_probability_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_cache_status Cache status (1=fresh, 0=cached/stale)\n# TYPE cuaca_cache_status gauge\ncuaca_cache_status{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n`;
   }
   const c = forecast[0];
   const labels = `location="${location.desa}",adm4="${location.adm4 ?? ""}"`;
+  const cacheStatusValue = cacheStatus === "MISS" ? 1 : 0;
   const metrics: Array<[string, string, string]> = [
     ["cuaca_weather_code", "BMKG weather code for current conditions", String(c.weather)],
     ["cuaca_temperature_celsius", "Current temperature (C)", String(c.temp)],
@@ -1280,6 +1303,7 @@ export function renderPrometheus(location: LocationInfo, forecast: SimpleForecas
     ["cuaca_wind_speed_kmh", "Current wind speed (km/h)", c.windSpeed.toFixed(1)],
     ["cuaca_cloud_cover_percent", "Current cloud cover (%)", String(c.cloudCover)],
     ["cuaca_rain_probability_percent", "Current rain probability (%)", String(c.rainProb)],
+    ["cuaca_cache_status", "Cache status (1=fresh/MISS, 0=cached/stale)", String(cacheStatusValue)],
   ];
   const lines: string[] = [];
   for (const [name, help, value] of metrics) {

@@ -100,17 +100,23 @@ export async function serveWeatherView(
     const t0 = Date.now();
     const data = await fetchForecast(adm4);
     const location = toLocationInfo(data);
-    const body = formatCustom(format as string, data.forecast[0], location);
+    const body = formatCustom(format as string, data.forecast[0], location, "MISS");
     return finalizeResponse(body, baseHeaders, "BYPASS", `upstream;dur=${Date.now() - t0}, cache;desc=BYPASS`, adm4, source, view);
   }
 
   const viewKey = lang === "en" ? `${view}:en` : view;
   const key = cacheKey(adm4, viewKey);
 
+  // Helper: inject cache status line into rendered body
+  const withCacheStatus = (body: string, cacheStatus: string): string => {
+    const label = cacheStatus === "MISS" ? "fresh" : cacheStatus === "STALE" ? "stale" : "cached";
+    return `[cuaca: ${label}] ${body}`;
+  };
+
   // 1) Memory cache
   const memHit = resCache.get(key);
   if (memHit && memHit.expires > Date.now()) {
-    return finalizeResponse(memHit.body, memHit.headers, "MEMHIT", `cache;desc=MEM`, adm4, source, view);
+    return finalizeResponse(withCacheStatus(memHit.body, "MEMHIT"), memHit.headers, "MEMHIT", `cache;desc=MEM`, adm4, source, view);
   }
 
   // 2) Cache API (per-colo edge cache)
@@ -123,7 +129,7 @@ export async function serveWeatherView(
     edgeHit.headers.forEach((v, k) => { headers[k] = v; });
     // promote to memory for next time
     setResCache(key, { expires: Date.now() + CACHE_TTL_MS, body, headers });
-    return finalizeResponse(body, headers, "EDGEHIT", `cache;desc=EDGE`, adm4, source, view);
+    return finalizeResponse(withCacheStatus(body, "EDGEHIT"), headers, "EDGEHIT", `cache;desc=EDGE`, adm4, source, view);
   }
 
   // 3) MISS: fetch + render
@@ -144,11 +150,11 @@ export async function serveWeatherView(
     const icon = weatherEmoji(current.weather, new Date(current.time).getHours());
     body = `${location.desa}: ${icon} ${formatTemp(current.temp)}`;
   } else if (view === "prometheus") {
-    body = renderPrometheus(location, data.forecast);
+    body = renderPrometheus(location, data.forecast, "MISS");
   } else if (view === "html") {
-    body = renderHTML(location, data.forecast, warnings);
+    body = renderHTML(location, data.forecast, warnings, "MISS");
   } else {
-    body = renderTerminal(location, data.forecast, warnings, lang);
+    body = renderTerminal(location, data.forecast, warnings, lang, "MISS");
   }
   const renderMs = Date.now() - tRender;
 

@@ -1,6 +1,7 @@
 // Unit tests for the renderers — pure functions, no network needed
 import { describe, it, expect } from "vitest";
 import { renderTerminal, renderHTML, renderPrometheus, SimpleForecast, LocationInfo } from "./render";
+import { formatCustom } from "./format";
 
 const loc: LocationInfo = {
   provinsi: "DKI Jakarta",
@@ -114,6 +115,64 @@ describe("renderPrometheus", () => {
     const out = renderPrometheus(loc, [sunnyDay]);
     expect(out).toContain("# HELP cuaca_temperature_celsius Current temperature (C)");
     expect(out.endsWith("\n")).toBe(true);
+  });
+});
+
+describe("renderTerminal cache status", () => {
+  it("shows fresh when MISS", () => {
+    const out = renderTerminal(loc, [sunnyDay], [], "id", "MISS");
+    expect(out).toContain("Data: fresh from BMKG");
+  });
+
+  it("shows cached when HIT", () => {
+    const out = renderTerminal(loc, [sunnyDay], [], "id", "MEMHIT");
+    expect(out).toContain("Data: cached");
+  });
+
+  it("shows stale when STALE", () => {
+    const out = renderTerminal(loc, [sunnyDay], [], "id", "STALE");
+    expect(out).toContain("Data: stale");
+  });
+});
+
+describe("renderHTML cache status", () => {
+  it("shows fresh when MISS", () => {
+    const out = renderHTML(loc, [sunnyDay], [], "MISS");
+    expect(out).toContain("fresh from BMKG");
+  });
+
+  it("shows cached when HIT", () => {
+    const out = renderHTML(loc, [sunnyDay], [], "MEMHIT");
+    expect(out).toContain("cached");
+  });
+
+  it("shows stale when STALE", () => {
+    const out = renderHTML(loc, [sunnyDay], [], "STALE");
+    expect(out).toContain("stale");
+  });
+});
+
+describe("renderPrometheus cache status", () => {
+  it("shows cache_status metric as 1 for fresh", () => {
+    const out = renderPrometheus(loc, [sunnyDay], "MISS");
+    expect(out).toContain('cuaca_cache_status{location="Kemayoran",adm4="31.71.03.1001"} 1');
+  });
+
+  it("shows cache_status metric as 0 for cached", () => {
+    const out = renderPrometheus(loc, [sunnyDay], "MEMHIT");
+    expect(out).toContain('cuaca_cache_status{location="Kemayoran",adm4="31.71.03.1001"} 0');
+  });
+});
+
+describe("formatCustom cache status", () => {
+  it("shows fresh label", () => {
+    const out = formatCustom("{ICON} {t}°C {condition}", sunnyDay, loc, "MISS");
+    expect(out).toContain("[cuaca: fresh]");
+  });
+
+  it("shows cached label", () => {
+    const out = formatCustom("{ICON} {t}°C {condition}", sunnyDay, loc, "MEMHIT");
+    expect(out).toContain("[cuaca: cached]");
   });
 });
 
