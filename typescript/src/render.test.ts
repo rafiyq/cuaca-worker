@@ -121,17 +121,17 @@ describe("renderPrometheus", () => {
 describe("renderTerminal cache status", () => {
   it("shows fresh when MISS", () => {
     const out = renderTerminal(loc, [sunnyDay], [], "id", "MISS");
-    expect(out).toContain("Data: fresh from BMKG");
+    expect(out).toContain("fresh from BMKG");
   });
 
   it("shows cached when HIT", () => {
     const out = renderTerminal(loc, [sunnyDay], [], "id", "MEMHIT");
-    expect(out).toContain("Data: cached");
+    expect(out).toContain("cached");
   });
 
   it("shows stale when STALE", () => {
     const out = renderTerminal(loc, [sunnyDay], [], "id", "STALE");
-    expect(out).toContain("Data: stale");
+    expect(out).toContain("stale");
   });
 });
 

@@ -36,7 +36,7 @@ describe("cuaca-worker", () => {
     const res = await worker.fetch(req, {} as any);
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(text).toContain("Weather report:");
+    expect(text).toContain("Updated");
   });
 
   it("returns short format for /Jakarta?format=3", async () => {

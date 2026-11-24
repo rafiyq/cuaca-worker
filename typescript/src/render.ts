@@ -301,11 +301,6 @@ export function renderTerminal(
   const lines: string[] = [];
   const days = groupByDay(forecast);
   
-  // Header
-  lines.push(`${ANSI.bold}${LABELS[lang].report}: ${location.desa}, ${location.kecamatan}${ANSI.reset}`);
-  lines.push(`${ANSI.dim}Data: ${cacheStatus === "MISS" ? "fresh from BMKG" : cacheStatus === "STALE" ? "stale (background refresh)" : "cached"}${ANSI.reset}`);
-  lines.push("");
-  
   if (forecast.length === 0) {
     lines.push("No forecast data available.");
     lines.push(`${LABELS[lang].location}: ${location.desa}, ${location.kecamatan}, ${location.kotkab}, ${location.provinsi} [${location.lat},${location.lon}]`);
@@ -319,7 +314,11 @@ export function renderTerminal(
   const currentHour = new Date(current.time).getHours();
   const currentIcon = getAsciiIcon(current.weather || 0, currentHour).map(expandColorTokens);
   
-  lines.push(`    ${currentIcon[0]}    ${lang === "en" ? current.conditionEn : current.condition}`);
+  // Cache status label
+  const cacheLabel = cacheStatus === "MISS" ? "fresh from BMKG" : cacheStatus === "STALE" ? "stale (background refresh)" : "cached";
+  
+  lines.push(`${ANSI.bold}${lang === "en" ? current.conditionEn : current.condition}${ANSI.reset} • Updated ${new Date(current.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ${cacheLabel}`);
+  lines.push("");
   lines.push(`    ${currentIcon[1]}    ${ansiTemp(current.temp)}`);
   lines.push(`    ${currentIcon[2]}    ${formatWind(current.windSpeed, current.windDir)}`);
   lines.push(`    ${currentIcon[3]}    ${current.humidity}% ${LABELS[lang].humidity}`);
