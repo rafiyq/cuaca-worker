@@ -6,7 +6,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
         info: {
           title: "cuaca",
           description: "Terminal-first weather for Indonesia, powered by BMKG",
-          version: "0.5.0",
+          version: "0.10.0",
         },
         servers: [{ url: "https://cuaca.wilayah.workers.dev" }],
         paths: {
@@ -31,7 +31,7 @@ export function getOpenApiSpec(): Record<string, unknown> {
           },
           "/api/forecast": {
             get: {
-              summary: "3-day forecast (JSON)",
+              summary: "3-day forecast (JSON; precipMm is millimetres per 3-hour slot)",
               parameters: [{ name: "adm4", in: "query", required: true, schema: { type: "string" } }],
               responses: { "200": { description: "Forecast JSON" } },
             },

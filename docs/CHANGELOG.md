@@ -2,6 +2,22 @@
 
 All notable changes to cuaca-worker. Tags trigger production deploys.
 
+## Unreleased — precipitation in millimetres
+
+- **API**: `/api/forecast` now exposes `precipMm`, BMKG's `tp` in
+  millimetres per 3-hour slot. `rainProb` remains as a deprecated legacy
+  field (`tp * 100`) so older clients and cached plugin responses keep
+  working.
+- **Breaking — terminal/HTML/AI**: rain is rendered in millimetres instead
+  of the misleading `mm * 100` percentage (`2.8 mm`, not `280%`).
+- **Breaking — Prometheus**: `cuaca_rain_probability_percent` is replaced
+  by `cuaca_precipitation_mm`.
+- **Breaking — custom format**: `{rain}` now prints millimetres, matching
+  `{tp}`; `{rain_mm}` is added as an explicit alias. Update templates that
+  expected the old percentage value.
+- Tests cover the new shape, millimetre rendering, and the format
+  placeholders.
+
 ## v0.6.0 — AI reports + OpenAPI + English (2026-10-24)
 
 - **`/api/ai-report`**: LLM weather summaries via Workers AI

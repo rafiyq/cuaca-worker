@@ -17,7 +17,7 @@ export async function generateAIReport(
   // Build forecast summary for next 24h
   const next24h = data.forecast.slice(0, 8).map(f => {
     const hour = new Date(f.time).getHours();
-    return `${hour.toString().padStart(2, "0")}:00 ${f.condition} ${f.temp}°C (rain ${f.rainProb}%, wind ${f.windSpeed}km/h ${f.windDir})`;
+    return `${hour.toString().padStart(2, "0")}:00 ${f.condition} ${f.temp}°C (rain ${f.precipMm}mm, wind ${f.windSpeed}km/h ${f.windDir})`;
   }).join("; ");
   
   const warningText = warnings.length > 0

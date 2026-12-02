@@ -15,7 +15,7 @@ Weather report: Kemayoran, Kemayoran
    - .-. -       +32°C
   ‒ (   ) ‒      ↖ 13.0 km/h
    . `-᾿ .       54% humidity
-    / ' \         0% rain
+    / ' \         0.0 mm rain
 
  Wed, Oct 22
 ┌──────────────┬──────────────┬──────────────┬──────────────┐
@@ -43,7 +43,7 @@ Browsers get HTML; `curl`/`wget`/`httpie` get ANSI terminal output — same URL.
 
 | Endpoint | Description |
 |----------|-------------|
-| `GET /api/forecast?adm4=31.71.03.1001` | 3-day forecast, 8 slots/day |
+| `GET /api/forecast?adm4=31.71.03.1001` | 3-day forecast, 8 slots/day; `precipMm` is millimetres per slot |
 | `GET /api/warnings?adm4=...` | BMKG weather warnings (CAP XML parsed) |
 | `GET /api/resolve?q=jakarta&limit=5` | Village search by name |
 | `GET /api/nearest?lat=-6.17&lon=106.82&limit=1` | Nearest village to coordinates |
@@ -52,8 +52,11 @@ Browsers get HTML; `curl`/`wget`/`httpie` get ANSI terminal output — same URL.
 
 ### Custom format placeholders
 
-`{ICON}` `{ICON_ASCII}` `{t}` `{temp}` `{hu}` `{tcc}` `{tp}` `{rain}` `{ws}` `{wd}`
+`{ICON}` `{ICON_ASCII}` `{t}` `{temp}` `{hu}` `{tcc}` `{tp}` `{rain}` `{rain_mm}` `{ws}` `{wd}`
 `{weather_desc}` `{weather_desc_en}` `{condition}` `{desa}` `{kecamatan}` `{kotkab}` `{provinsi}`
+
+`{tp}`, `{rain}`, and `{rain_mm}` all print BMKG precipitation in millimetres
+for the current 3-hour slot. They are not probabilities.
 
 ## Response headers (observability)
 

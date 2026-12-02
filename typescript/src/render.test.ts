@@ -14,18 +14,18 @@ const loc: LocationInfo = {
 };
 
 // Times picked so day slots are 06:00-17:59, night 18:00-05:59
-function slot(time: string, weather: number, condition: string): SimpleForecast {
+function slot(time: string, weather: number, condition: string, precipMm = 0): SimpleForecast {
   return {
     time, temp: 31, condition, conditionEn: "Sunny",
     humidity: 60, windSpeed: 7.2, windDir: "NE",
-    cloudCover: 20, rainProb: 10, weather,
+    cloudCover: 20, precipMm, rainProb: Math.round(precipMm * 100), weather,
   };
 }
 
 const sunnyDay   = slot("2026-10-20 13:00:00", 0, "Cerah");
-const rainySlot  = slot("2026-10-21 13:00:00", 61, "Hujan Ringan");   // real BMKG rain code
-const stormSlot  = slot("2026-10-22 13:00:00", 95, "Hujan Petir");   // real BMKG storm code
-const nightClear = slot("2026-10-20 22:00:00", 0, "Cerah");          // night → moon
+const rainySlot  = slot("2026-10-21 13:00:00", 61, "Hujan Ringan", 2.8); // real BMKG rain code
+const stormSlot  = slot("2026-10-22 13:00:00", 95, "Hujan Petir", 5);    // real BMKG storm code
+const nightClear = slot("2026-10-20 22:00:00", 0, "Cerah");              // night → moon
 
 describe("renderTerminal", () => {
   it("renders the sunny 5-line icon in the header", () => {
@@ -51,6 +51,13 @@ describe("renderTerminal", () => {
     expect(out).toContain("Hujan Ringan");
   });
 
+  it("renders precipitation in millimetres, never as a percentage", () => {
+    const out = renderTerminal(loc, [rainySlot]);
+    expect(out).toContain("2.8 mm rain");
+    expect(out).not.toContain("280%");
+    expect(out).not.toContain("% rain");
+  });
+
   it("renders thunderstorm code 95 with ⚡", () => {
     const out = renderTerminal(loc, [stormSlot]);
     expect(out).toContain("⚡");
@@ -70,6 +77,13 @@ describe("renderHTML", () => {
     expect(out).toContain("ac-111");          // light-blue drops
     expect(out).not.toContain("\\ . /");    // no sun rays
     expect(out).toContain("Hujan Ringan");    // condition from API
+  });
+
+  it("renders precipitation in millimetres in the hero and slots", () => {
+    const out = renderHTML(loc, [rainySlot]);
+    expect(out).toContain("2.8 mm");
+    expect(out).toContain("2.8mm");
+    expect(out).not.toContain("280%");
   });
 
   it("renders sunny hero art with xterm-226 color", () => {
@@ -107,7 +121,9 @@ describe("renderPrometheus", () => {
     const out = renderPrometheus(loc, [rainySlot]);
     expect(out).toContain("# TYPE cuaca_temperature_celsius gauge");
     expect(out).toContain('cuaca_temperature_celsius{location="Kemayoran",adm4="31.71.03.1001"} 31');
-    expect(out).toContain("cuaca_rain_probability_percent");
+    expect(out).toContain("cuaca_precipitation_mm");
+    expect(out).toContain('cuaca_precipitation_mm{location="Kemayoran",adm4="31.71.03.1001"} 2.8');
+    expect(out).not.toContain("cuaca_rain_probability_percent");
     expect(out).toContain("cuaca_weather_code{");
   });
 
@@ -173,6 +189,11 @@ describe("formatCustom cache status", () => {
   it("shows cached label", () => {
     const out = formatCustom("{ICON} {t}°C {condition}", sunnyDay, loc, "MEMHIT");
     expect(out).toContain("[cuaca: cached]");
+  });
+
+  it("renders precipitation placeholders in millimetres", () => {
+    const out = formatCustom("{rain}|{rain_mm}|{tp}", rainySlot, loc, "MISS");
+    expect(out).toContain("[cuaca: fresh] 2.8|2.8|2.8");
   });
 });
 

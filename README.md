@@ -17,7 +17,7 @@ Weather report: Kemayoran, Kemayoran
     {226}   - .-. -       +32°C
     {226}  ‒ (   ) ‒      ↖ 13.0 km/h
     {226}   . `-᾿ .       54% humidity
-    {226}    / ' \         0% rain
+    {226}    / ' \         0.0 mm rain
 
 ...
 ```

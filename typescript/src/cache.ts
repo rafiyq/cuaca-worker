@@ -107,16 +107,10 @@ export async function serveWeatherView(
   const viewKey = lang === "en" ? `${view}:en` : view;
   const key = cacheKey(adm4, viewKey);
 
-  // Helper: inject cache status line into rendered body
-  const withCacheStatus = (body: string, cacheStatus: string): string => {
-    const label = cacheStatus === "MISS" ? "fresh" : cacheStatus === "STALE" ? "stale" : "cached";
-    return `[cuaca: ${label}] ${body}`;
-  };
-
   // 1) Memory cache
   const memHit = resCache.get(key);
   if (memHit && memHit.expires > Date.now()) {
-    return finalizeResponse(withCacheStatus(memHit.body, "MEMHIT"), memHit.headers, "MEMHIT", `cache;desc=MEM`, adm4, source, view);
+    return finalizeResponse(memHit.body, memHit.headers, "MEMHIT", `cache;desc=MEM`, adm4, source, view);
   }
 
   // 2) Cache API (per-colo edge cache)
@@ -129,7 +123,7 @@ export async function serveWeatherView(
     edgeHit.headers.forEach((v, k) => { headers[k] = v; });
     // promote to memory for next time
     setResCache(key, { expires: Date.now() + CACHE_TTL_MS, body, headers });
-    return finalizeResponse(withCacheStatus(body, "EDGEHIT"), headers, "EDGEHIT", `cache;desc=EDGE`, adm4, source, view);
+    return finalizeResponse(body, headers, "EDGEHIT", `cache;desc=EDGE`, adm4, source, view);
   }
 
   // 3) MISS: fetch + render

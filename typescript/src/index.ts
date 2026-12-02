@@ -55,9 +55,10 @@ export default {
       const results = await Promise.all(adm4s.map(async (adm4) => {
         const res = await serveCachedApiJson(adm4, "forecast", corsHeaders, ctx);
         if (!res.ok) return { adm4, error: `upstream ${res.status}` };
-        const data = await res.json();
+        const data = (await res.json()) as Record<string, unknown>;
         const wres = await serveCachedApiJson(adm4, "warnings", corsHeaders, ctx);
-        const warnings = wres.ok ? ((await wres.json()).warnings ?? []) : [];
+        const wdata = wres.ok ? ((await wres.json()) as { warnings?: unknown[] }) : {};
+        const warnings = wdata.warnings ?? [];
         return { adm4, ...data, warnings };
       }));
       return json({ results }, 200, corsHeaders);

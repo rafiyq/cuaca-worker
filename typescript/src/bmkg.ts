@@ -32,6 +32,9 @@ export async function fetchForecast(adm4: string): Promise<{
     windSpeed: item.ws,
     windDir: item.wd,
     cloudCover: item.tcc,
+    precipMm: item.tp,
+    // @deprecated Legacy field: BMKG tp is millimetres, not a probability.
+    // Kept for older clients and cached plugin responses; use precipMm.
     rainProb: Math.round(item.tp * 100),
     weather: item.weather,
   }));

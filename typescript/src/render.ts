@@ -10,7 +10,8 @@ export interface SimpleForecast {
   windSpeed: number;   // 7.2
   windDir: string;     // "NE"
   cloudCover: number;  // 23
-  rainProb: number;    // 0
+  precipMm: number;    // precipitation in mm for this 3-hour slot
+  rainProb: number;    // @deprecated legacy mm*100 field; use precipMm
   weather: number;     // BMKG weather code for icons
 }
 
@@ -194,6 +195,18 @@ function formatTemp(temp: number): string {
   return `${sign}${temp}°C`;
 }
 
+// BMKG reports tp as precipitation in millimetres for the slot. Keep one
+// decimal so trace amounts stay visible; never present this as a percentage.
+function formatPrecip(mm: number): string {
+  const value = Number.isFinite(mm) ? mm : 0;
+  return `${value.toFixed(1)} mm`;
+}
+
+function formatPrecipShort(mm: number): string {
+  const value = Number.isFinite(mm) ? mm : 0;
+  return `${value.toFixed(1)}mm`;
+}
+
 // Signed number only, no unit (for the big current-temp display where °C is a separate span)
 function formatTempNum(temp: number): string {
   const sign = temp >= 0 ? "+" : "";
@@ -322,7 +335,7 @@ export function renderTerminal(
   lines.push(`    ${currentIcon[1]}    ${ansiTemp(current.temp)}`);
   lines.push(`    ${currentIcon[2]}    ${formatWind(current.windSpeed, current.windDir)}`);
   lines.push(`    ${currentIcon[3]}    ${current.humidity}% ${LABELS[lang].humidity}`);
-  lines.push(`    ${currentIcon[4]}    ${current.rainProb}% ${LABELS[lang].rain}`);
+  lines.push(`    ${currentIcon[4]}    ${formatPrecip(current.precipMm)} ${LABELS[lang].rain}`);
   lines.push("");
   
   // Weather Warnings
@@ -396,7 +409,7 @@ export function renderTerminal(
         padCell(` ${icon[0]} ` + ` ${lang === "en" ? f.conditionEn : f.condition} `, cellW),
         padCell(` ${icon[1]} ` + ` ${ansiTemp(f.temp)} `, cellW),
         padCell(` ${icon[2]} ` + ` ${formatWind(f.windSpeed, f.windDir)} `, cellW),
-        padCell(` ${icon[3]} ` + ` ${f.cloudCover}% cloud R${f.rainProb}% `, cellW),
+        padCell(` ${icon[3]} ` + ` ${f.cloudCover}% cloud R${formatPrecipShort(f.precipMm)} `, cellW),
         padCell(` ${icon[4]} ` + ` ${f.humidity}% ${LABELS[lang].humidity} `, cellW),
       ]);
     }
@@ -574,7 +587,7 @@ export function renderHTML(
         windSpeed: f.windSpeed,
         windDir: f.windDir,
         cloudCover: f.cloudCover,
-        rainProb: f.rainProb,
+        precipMm: f.precipMm,
         weatherCode: f.weather || 0,
         art: asciiIconHtml(f.weather || 0, hour),
         isDay: hour >= 6 && hour < 18
@@ -628,7 +641,7 @@ export function renderHTML(
   <link rel="manifest" href="data:application/json,%7B%22name%22%3A%22cuaca%22%2C%22short_name%22%3A%22cuaca%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23181825%22%2C%22theme_color%22%3A%22%231e1e2e%22%2C%22start_url%22%3A%22%2F%22%2C%22icons%22%3A%5B%5D%7D">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='5' fill='%23fbbf24'/%3E%3Cg stroke='%23fbbf24' stroke-width='2' stroke-linecap='round'%3E%3Cline x1='12' y1='1' x2='12' y2='4'/%3E%3Cline x1='12' y1='20' x2='12' y2='23'/%3E%3Cline x1='1' y1='12' x2='4' y2='12'/%3E%3Cline x1='20' y1='12' x2='23' y2='12'/%3E%3Cline x1='4.2' y1='4.2' x2='6.3' y2='6.3'/%3E%3Cline x1='17.7' y1='17.7' x2='19.8' y2='19.8'/%3E%3Cline x1='4.2' y1='19.8' x2='6.3' y2='17.7'/%3E%3Cline x1='17.7' y1='6.3' x2='19.8' y2='4.2'/%3E%3C/g%3E%3C/svg%3E">
   <meta property="og:title" content="cuaca — ${location.desa}: ${formatTemp(current.temp)} ${current.condition}">
-  <meta property="og:description" content="BMKG 3-day forecast for ${location.desa}, ${location.kotkab}, ${location.provinsi}. Humidity ${current.humidity}%, rain ${current.rainProb}%.">
+  <meta property="og:description" content="BMKG 3-day forecast for ${location.desa}, ${location.kotkab}, ${location.provinsi}. Humidity ${current.humidity}%, rain ${formatPrecip(current.precipMm)}.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
   <title>cuaca - ${location.desa}</title>
@@ -1130,7 +1143,7 @@ export function renderHTML(
           <div class="detail-row"><span class="detail-icon">💧</span><span class="detail-label">Humidity</span><span class="detail-value">${current.humidity}%</span></div>
           <div class="detail-row"><span class="detail-icon">💨</span><span class="detail-label">Wind</span><span class="detail-value">${formatWind(current.windSpeed, current.windDir)}</span></div>
           <div class="detail-row"><span class="detail-icon">☁</span><span class="detail-label">Cloud</span><span class="detail-value">${current.cloudCover}%</span></div>
-          <div class="detail-row"><span class="detail-icon">🌧</span><span class="detail-label">Rain</span><span class="detail-value">${current.rainProb}%</span></div>
+          <div class="detail-row"><span class="detail-icon">🌧</span><span class="detail-label">Rain</span><span class="detail-value">${formatPrecip(current.precipMm)}</span></div>
         </div>
       </div>
     </header>
@@ -1159,7 +1172,7 @@ export function renderHTML(
                 <span>💧${slot.humidity}%</span>
                 <span>☁${slot.cloudCover}%</span>
                 <span>${windArrow(slot.windDir)}${slot.windSpeed.toFixed(1)}</span>
-                <span>🌧${slot.rainProb}%</span>
+                <span>🌧${formatPrecipShort(slot.precipMm)}</span>
               </div>
             </div>`).join("")}
           </div>
@@ -1290,7 +1303,7 @@ function getTempClass(temp: number): string {
 // Exposes current conditions as gauges, labeled with location + adm4.
 export function renderPrometheus(location: LocationInfo, forecast: SimpleForecast[], cacheStatus: string = "MISS"): string {
   if (forecast.length === 0) {
-    return `# HELP cuaca_weather_code BMKG weather code for current conditions\n# TYPE cuaca_weather_code gauge\ncuaca_weather_code{location="${location.desa}",adm4="${location.adm4 ?? ""}"} -1\n# HELP cuaca_temperature_celsius Current temperature (C)\n# TYPE cuaca_temperature_celsius gauge\ncuaca_temperature_celsius{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_humidity_percent Current relative humidity (%)\n# TYPE cuaca_humidity_percent gauge\ncuaca_humidity_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_wind_speed_kmh Current wind speed (km/h)\n# TYPE cuaca_wind_speed_kmh gauge\ncuaca_wind_speed_kmh{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_cloud_cover_percent Current cloud cover (%)\n# TYPE cuaca_cloud_cover_percent gauge\ncuaca_cloud_cover_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_rain_probability_percent Current rain probability (%)\n# TYPE cuaca_rain_probability_percent gauge\ncuaca_rain_probability_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_cache_status Cache status (1=fresh, 0=cached/stale)\n# TYPE cuaca_cache_status gauge\ncuaca_cache_status{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n`;
+    return `# HELP cuaca_weather_code BMKG weather code for current conditions\n# TYPE cuaca_weather_code gauge\ncuaca_weather_code{location="${location.desa}",adm4="${location.adm4 ?? ""}"} -1\n# HELP cuaca_temperature_celsius Current temperature (C)\n# TYPE cuaca_temperature_celsius gauge\ncuaca_temperature_celsius{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_humidity_percent Current relative humidity (%)\n# TYPE cuaca_humidity_percent gauge\ncuaca_humidity_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_wind_speed_kmh Current wind speed (km/h)\n# TYPE cuaca_wind_speed_kmh gauge\ncuaca_wind_speed_kmh{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_cloud_cover_percent Current cloud cover (%)\n# TYPE cuaca_cloud_cover_percent gauge\ncuaca_cloud_cover_percent{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_precipitation_mm Precipitation for the current 3-hour slot (mm)\n# TYPE cuaca_precipitation_mm gauge\ncuaca_precipitation_mm{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n# HELP cuaca_cache_status Cache status (1=fresh, 0=cached/stale)\n# TYPE cuaca_cache_status gauge\ncuaca_cache_status{location="${location.desa}",adm4="${location.adm4 ?? ""}"} 0\n`;
   }
   const c = forecast[0];
   const labels = `location="${location.desa}",adm4="${location.adm4 ?? ""}"`;
@@ -1301,7 +1314,7 @@ export function renderPrometheus(location: LocationInfo, forecast: SimpleForecas
     ["cuaca_humidity_percent", "Current relative humidity (%)", String(c.humidity)],
     ["cuaca_wind_speed_kmh", "Current wind speed (km/h)", c.windSpeed.toFixed(1)],
     ["cuaca_cloud_cover_percent", "Current cloud cover (%)", String(c.cloudCover)],
-    ["cuaca_rain_probability_percent", "Current rain probability (%)", String(c.rainProb)],
+    ["cuaca_precipitation_mm", "Precipitation for the current 3-hour slot (mm)", c.precipMm.toFixed(1)],
     ["cuaca_cache_status", "Cache status (1=fresh/MISS, 0=cached/stale)", String(cacheStatusValue)],
   ];
   const lines: string[] = [];
